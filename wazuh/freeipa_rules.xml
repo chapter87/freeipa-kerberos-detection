@@ -1,0 +1,74 @@
+<!--
+  FreeIPA / Kerberos constrained-delegation & ticket-forgery detection (self-contained).
+  Pairs with freeipa_decoder.xml. Rule IDs 100820-100827 are examples; renumber into your
+  own custom range (100000-120000) if they clash.
+
+  Correlation keys on krb_from (the service principal), not srcip: every KDC request
+  reaches the server from the same host address, so srcip cannot separate attacker traffic
+  from baseline. The IPA management framework performs S4U2Proxy on every console action,
+  so the discriminating signal is the S4U2Self -> S4U2Proxy protocol-transition chain
+  against a privileged principal, which the framework never produces (the forwarder also
+  suppresses the framework's own service principal).
+-->
+<group name="freeipa,kerberos,">
+
+  <rule id="100820" level="3">
+    <decoded_as>freeipakdc</decoded_as>
+    <field name="krb_src">^freeipa$</field>
+    <description>FreeIPA KDC: Kerberos event ($(krb_event)) impersonating $(krb_path) via $(krb_from)</description>
+  </rule>
+
+  <rule id="100821" level="4">
+    <if_sid>100820</if_sid>
+    <field name="krb_event">^s4u2self$</field>
+    <description>FreeIPA: S4U2Self (protocol transition) - $(krb_from) minted a ticket as $(krb_path)</description>
+    <mitre><id>T1558.003</id><id>T1134.001</id></mitre>
+  </rule>
+
+  <rule id="100822" level="5">
+    <if_sid>100820</if_sid>
+    <field name="krb_event">^s4u2proxy$</field>
+    <description>FreeIPA: S4U2Proxy (constrained delegation) - $(krb_from) acting as $(krb_path)</description>
+    <mitre><id>T1558.003</id><id>T1550.003</id></mitre>
+  </rule>
+
+  <rule id="100823" level="10">
+    <if_sid>100820</if_sid>
+    <field name="krb_event">^etype_downgrade$</field>
+    <description>FreeIPA: weak-enctype (RC4/DES) Kerberos request in an AES realm - $(krb_from) for $(krb_path): golden/silver-ticket or overpass-the-hash indicator</description>
+    <mitre><id>T1558.001</id><id>T1558.002</id><id>T1550.003</id></mitre>
+  </rule>
+
+  <rule id="100824" level="8">
+    <if_sid>100820</if_sid>
+    <field name="krb_event">^crossrealm$</field>
+    <description>FreeIPA: cross-realm TGT requested ($(krb_path)) by $(krb_from) - trust-hopping / cross-realm reconnaissance</description>
+    <mitre><id>T1482</id><id>T1558</id></mitre>
+  </rule>
+
+  <rule id="100825" level="10">
+    <if_sid>100821</if_sid>
+    <field name="krb_path">^admin$</field>
+    <description>FreeIPA: S4U2Self impersonating a PRIVILEGED principal (admin) by $(krb_from) - protocol-transition abuse against a high-value account</description>
+    <mitre><id>T1558.003</id><id>T1134.001</id></mitre>
+  </rule>
+
+  <!-- chain: S4U2Proxy as admin preceded by the privileged S4U2Self (100825) from the same
+       service. if_matched_sid targets 100825 because the privileged S4U2Self escalates to it. -->
+  <rule id="100826" level="12">
+    <if_sid>100822</if_sid>
+    <field name="krb_path">^admin$</field>
+    <if_matched_sid>100825</if_matched_sid>
+    <same_field>krb_from</same_field>
+    <description>FreeIPA: constrained-delegation impersonation chain - $(krb_from) performed S4U2Self then S4U2Proxy as PRIVILEGED admin: full account takeover via delegation</description>
+    <mitre><id>T1558.003</id><id>T1134.001</id><id>T1550.003</id></mitre>
+  </rule>
+
+  <rule id="100827" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>100821</if_matched_sid>
+    <same_field>krb_from</same_field>
+    <description>FreeIPA: mass S4U2Self from one service ($(krb_from)) - ticket harvesting / wholesale impersonation from a single compromised keytab</description>
+    <mitre><id>T1558.003</id><id>T1606.002</id></mitre>
+  </rule>
+
+</group>

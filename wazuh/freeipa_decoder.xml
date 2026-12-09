@@ -1,0 +1,14 @@
+<!--
+  Decoder for the kdc_forward.py feed (SYSLOG_TAG=freeipakdc).
+  Line shape:  src=freeipa event=<ev> path=<impersonated> remote=<ip> from=<service>
+  Drop in /var/ossec/etc/decoders/ and restart wazuh-manager.
+-->
+<decoder name="freeipakdc">
+  <program_name>^freeipakdc$</program_name>
+</decoder>
+
+<decoder name="freeipakdc-fields">
+  <parent>freeipakdc</parent>
+  <regex>src=(\S+) event=(\S+) path=(\S+) remote=(\S+) from=(\S+)</regex>
+  <order>krb_src,krb_event,krb_path,srcip,krb_from</order>
+</decoder>
